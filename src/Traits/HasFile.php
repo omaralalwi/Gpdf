@@ -2,6 +2,8 @@
 
 namespace Omaralalwi\Gpdf\Traits;
 
+use Omaralalwi\Gpdf\Utilities\PathGuard;
+
 trait HasFile
 {
     public function getRootPath()
@@ -12,6 +14,8 @@ trait HasFile
 
     public function getRealDirectoryPath($path)
     {
+        PathGuard::assertNoTraversal((string) $path);
+
         $fullDirPath = rtrim($this->getRootPath(), '/') . '/' . ltrim($path, '/');
 
         if($this->ensurePathExists($fullDirPath)){

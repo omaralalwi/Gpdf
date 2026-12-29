@@ -6,6 +6,7 @@ use Omaralalwi\Gpdf\Clients\S3Client;
 use Aws\Exception\AwsException;
 use Omaralalwi\Gpdf\Traits\HasPdfHeaders;
 use Omaralalwi\Gpdf\Traits\{HasFile, HasGpdfLog};
+use Omaralalwi\Gpdf\Utilities\PathGuard;
 
 class S3Service
 {
@@ -20,6 +21,9 @@ class S3Service
 
     public function store($pdfFile,string $path , string $fileName): mixed
     {
+        PathGuard::assertNoTraversal($path);
+        PathGuard::assertNoTraversal($fileName);
+
         try {
             $fullFilePath = $this->getFullFilePath($path, $fileName);
             $bucket = $this->s3Client->getBucket();

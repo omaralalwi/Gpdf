@@ -6,6 +6,7 @@ use Exception;
 use Omaralalwi\Gpdf\Traits\HasPdfHeaders;
 use Omaralalwi\Gpdf\Traits\{HasFile, HasGpdfLog};
 use Omaralalwi\Gpdf\Utilities\Helpers;
+use Omaralalwi\Gpdf\Utilities\PathGuard;
 
 class LocalFileService
 {
@@ -22,6 +23,8 @@ class LocalFileService
      */
     public function store(string $pdfFile, string $path, string $fileName): array
     {
+        PathGuard::assertFileName($fileName);
+
         $fullDirPath = $this->getRealDirectoryPath($path);
         $fullFilePath = $this->getFullFilePath($fullDirPath, $fileName);
 

@@ -123,6 +123,8 @@ class PdfBuilder
 
             return $formattedGeneratedFile;
             // stream from url not available with local storage driver.
+        } catch (\InvalidArgumentException $e) {
+            throw $e;
         } catch (\Exception $e) {
             echo 'An error occurred while saving the PDF: ' . $e->getMessage();
         }
@@ -455,6 +457,8 @@ class PdfBuilder
     {
         try {
             return $storageService->store($pdfFile, $filePath, $fileName);
+        } catch (\InvalidArgumentException $e) {
+            throw $e;
         } catch (\Exception $e) {
             echo $e->getMessage() . "\n";
         }

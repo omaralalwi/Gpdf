@@ -4,6 +4,8 @@ namespace Omaralalwi\Gpdf\Tests;
 
 use ArPHP\I18N\Arabic;
 use Omaralalwi\Gpdf\Builders\PdfBuilder;
+use Omaralalwi\Gpdf\Factories\DompdfFactory;
+use Omaralalwi\Gpdf\Services\LocalFileService;
 use Omaralalwi\Gpdf\Gpdf;
 use Omaralalwi\Gpdf\GpdfConfig;
 use PHPUnit\Framework\TestCase;
@@ -241,5 +243,173 @@ class GpdfTest extends TestCase
         $result = $pdfBuilder->formatArabic($htmlContent);
 
         $this->assertEquals('convertedText', $result);
+    }
+
+    public function testGenerateFileNameRejectsTraversal(): void
+    {
+        $this->assertSame('invoice-2026.pdf', DompdfFactory::generateFileName('invoice-2026'));
+        $this->assertSame('users/5/invoice.pdf', DompdfFactory::generateFileName('users/5/invoice'));
+
+        foreach (['../escaped', 'sub/../../escaped', '..\\escaped', '..', "bad\0name"] as $invalid) {
+            try {
+                DompdfFactory::generateFileName($invalid);
+                $this->fail('Expected InvalidArgumentException for file name: ' . json_encode($invalid));
+            } catch (\InvalidArgumentException $e) {
+                $this->addToAssertionCount(1);
+            }
+        }
+    }
+
+    public function testLocalStoreRejectsTraversalAndAllowsValidPaths(): void
+    {
+        $baseDir = $this->makeTempDir();
+        $rootDir = $baseDir . '/app';
+        mkdir($rootDir . '/downloads', 0755, true);
+        file_put_contents($baseDir . '/victim.pdf', 'ORIGINAL');
+        $service = $this->localServiceRootedAt($rootDir);
+
+        try {
+            foreach (['../victim.pdf', '../../victim.pdf', 'sub/file.pdf', 'sub\\file.pdf', '..', '.', '', "bad\0.pdf"] as $invalidName) {
+                try {
+                    $service->store('%PDF-1.4 evil', 'downloads', $invalidName);
+                    $this->fail('Expected InvalidArgumentException for file name: ' . json_encode($invalidName));
+                } catch (\InvalidArgumentException $e) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $this->assertSame('ORIGINAL', file_get_contents($baseDir . '/victim.pdf'));
+
+            foreach (['downloads/../../escaped_dir', '../escaped_dir', 'downloads\\..\\..\\escaped_dir'] as $invalidPath) {
+                try {
+                    $service->store('%PDF-1.4 evil', $invalidPath, 'ok.pdf');
+                    $this->fail('Expected InvalidArgumentException for path: ' . $invalidPath);
+                } catch (\InvalidArgumentException $e) {
+                    $this->addToAssertionCount(1);
+                }
+            }
+            $this->assertDirectoryDoesNotExist($baseDir . '/escaped_dir');
+
+            $stored = $service->store('%PDF-1.4 ok', '/downloads/nested/', 'invoice-2026.pdf');
+            $this->assertSame('invoice-2026.pdf', $stored['name']);
+            $this->assertSame('%PDF-1.4 ok', file_get_contents($rootDir . '/downloads/nested/invoice-2026.pdf'));
+        } finally {
+            $this->removeDir($baseDir);
+        }
+    }
+
+    public function testLocalStoreFollowsSymlinkedStorageDirectory(): void
+    {
+        if (DIRECTORY_SEPARATOR === '\\') {
+            $this->markTestSkipped('Symlinks need elevated rights on Windows.');
+        }
+
+        $baseDir = $this->makeTempDir();
+        $rootDir = $baseDir . '/releases/1';
+        mkdir($rootDir, 0755, true);
+        mkdir($baseDir . '/shared/storage', 0755, true);
+        symlink($baseDir . '/shared/storage', $rootDir . '/storage');
+
+        try {
+            $this->localServiceRootedAt($rootDir)->store('%PDF-1.4 ok', 'storage/app/pdfs', 'a.pdf');
+            $this->assertFileExists($baseDir . '/shared/storage/app/pdfs/a.pdf');
+        } finally {
+            $this->removeDir($baseDir);
+        }
+    }
+
+    public function testS3StoreAllowsKeyPrefixesAndRejectsTraversal(): void
+    {
+        $fakeAws = new class {
+            public array $puts = [];
+            public function putObject(array $args)
+            {
+                $this->puts[] = $args;
+                return $args;
+            }
+        };
+        $client = new class($this->config, $fakeAws) extends \Omaralalwi\Gpdf\Clients\S3Client {
+            private object $fakeAws;
+            public function __construct(GpdfConfig $config, object $fakeAws)
+            {
+                parent::__construct($config);
+                $this->fakeAws = $fakeAws;
+            }
+            public function initilizeClient()
+            {
+                return $this->fakeAws;
+            }
+            public function getBucket()
+            {
+                return 'bucket';
+            }
+        };
+        $service = new \Omaralalwi\Gpdf\Services\S3Service($client);
+
+        $service->store('%PDF', 'invoices', 'users/5/invoice.pdf');
+        $this->assertSame('invoices/users/5/invoice.pdf', $fakeAws->puts[0]['Key']);
+
+        foreach ([['invoices', '../other/invoice.pdf'], ['invoices/../other', 'invoice.pdf'], ['invoices', "bad\0.pdf"]] as [$path, $name]) {
+            try {
+                $service->store('%PDF', $path, $name);
+                $this->fail('Expected InvalidArgumentException for key: ' . json_encode($path . '/' . $name));
+            } catch (\InvalidArgumentException $e) {
+                $this->addToAssertionCount(1);
+            }
+        }
+        $this->assertCount(1, $fakeAws->puts);
+    }
+
+    public function testGenerateWithStoreSurfacesTraversalAsException(): void
+    {
+        $gpdf = new Gpdf($this->config);
+
+        ob_start();
+        try {
+            $gpdf->generateWithStore('<p>test</p>', 'downloads/../../escaped_dir', 'ok');
+            $this->fail('Expected InvalidArgumentException for traversal path');
+        } catch (\InvalidArgumentException $e) {
+            $this->addToAssertionCount(1);
+        } finally {
+            $output = ob_get_clean();
+        }
+        $this->assertSame('', $output);
+
+        $this->expectException(\InvalidArgumentException::class);
+        $gpdf->generateWithStore('<p>test</p>', 'downloads', '../../victim');
+    }
+
+    private function localServiceRootedAt(string $root): LocalFileService
+    {
+        return new class($root) extends LocalFileService {
+            private string $root;
+            public function __construct(string $root)
+            {
+                $this->root = $root;
+            }
+            public function getRootPath()
+            {
+                return $this->root;
+            }
+        };
+    }
+
+    private function makeTempDir(): string
+    {
+        $dir = sys_get_temp_dir() . '/gpdf_test_' . uniqid('', true);
+        mkdir($dir, 0755, true);
+
+        return $dir;
+    }
+
+    private function removeDir(string $dir): void
+    {
+        foreach (scandir($dir) as $entry) {
+            if ($entry === '.' || $entry === '..') {
+                continue;
+            }
+            $path = $dir . '/' . $entry;
+            is_dir($path) && !is_link($path) ? $this->removeDir($path) : unlink($path);
+        }
+        rmdir($dir);
     }
 }

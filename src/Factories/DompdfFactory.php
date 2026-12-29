@@ -9,6 +9,7 @@ use DateTime;
 use dompdf\FontMetrics;
 use Dompdf\Cpdf;
 use Omaralalwi\Gpdf\Enums\{GpdfDefaultSettings, GpdfSettingKeys, GpdfDefaultSupportedFonts};
+use Omaralalwi\Gpdf\Utilities\PathGuard;
 
 class DompdfFactory
 {
@@ -29,6 +30,8 @@ class DompdfFactory
     public static function generateFileName($fileName)
     {
         if(!empty($fileName)) {
+            PathGuard::assertNoTraversal((string) $fileName);
+
             return $fileName.'.pdf';
         }
 
