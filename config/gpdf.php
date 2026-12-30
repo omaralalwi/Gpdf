@@ -84,6 +84,13 @@ return [
 
     GpdfSet::STORAGE_PATH => GpdfDefault::STORAGE_PATH,
 
+    /**
+     * Base URL used to build the URL of files stored with the local driver, e.g. https://example.com
+     * When null, Laravel apps use app.url and other apps fall back to the request Host header.
+     * @var string|null
+     */
+    GpdfSet::BASE_URL => GpdfDefault::BASE_URL,
+
     GpdfSet::AWS_BUCKET => '',
 
     GpdfSet::AWS_REGION => '',

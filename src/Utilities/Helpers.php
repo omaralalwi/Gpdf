@@ -2,17 +2,35 @@
 
 namespace Omaralalwi\Gpdf\Utilities;
 
+use InvalidArgumentException;
+
 class Helpers
 {
-    public static function getBaseAppUrl(): string
+    public static function getBaseAppUrl(?string $configuredBaseUrl = null): string
     {
-        $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
-        $host = $_SERVER['HTTP_HOST'];
-        $baseUrl = $scheme . '://' . $host;
+        $configuredBaseUrl = trim((string) $configuredBaseUrl);
 
-        if (substr($baseUrl, -1) !== '/') {
-            $baseUrl .= '/';
+        if ($configuredBaseUrl !== '') {
+            return rtrim($configuredBaseUrl, '/') . '/';
         }
-        return $baseUrl;
+
+        $scheme = (isset($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? 'https' : 'http';
+
+        return $scheme . '://' . self::getRequestHost() . '/';
+    }
+
+    private static function getRequestHost(): string
+    {
+        $host = (string) ($_SERVER['HTTP_HOST'] ?? '');
+
+        if ($host === '') {
+            return 'localhost';
+        }
+
+        if (!preg_match('/^(?:[A-Za-z0-9](?:[A-Za-z0-9.-]*[A-Za-z0-9])?|\[[0-9A-Fa-f:.]+\])(?::\d{1,5})?$/D', $host)) {
+            throw new InvalidArgumentException('Invalid Host header.');
+        }
+
+        return $host;
     }
 }

@@ -11,6 +11,7 @@ class GpdfSettingKeys
     const MAX_CHARS_PER_LINE = 'maxCharsPerLine';
     const CHROOT = 'chroot';
     const STORAGE_PATH = 'storage_path';
+    const BASE_URL = 'base_url';
     const AWS_BUCKET = 'aws_storage_bucket';
     const AWS_REGION = 'aws_storage_region';
     const AWS_KEY = 'aws_storage_key';

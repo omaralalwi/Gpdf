@@ -3,6 +3,8 @@
 namespace Omaralalwi\Gpdf\Services;
 
 use Exception;
+use Omaralalwi\Gpdf\Enums\GpdfSettingKeys;
+use Omaralalwi\Gpdf\GpdfConfig;
 use Omaralalwi\Gpdf\Traits\HasPdfHeaders;
 use Omaralalwi\Gpdf\Traits\{HasFile, HasGpdfLog};
 use Omaralalwi\Gpdf\Utilities\Helpers;
@@ -11,6 +13,13 @@ use Omaralalwi\Gpdf\Utilities\PathGuard;
 class LocalFileService
 {
     use HasPdfHeaders, HasFile, HasGpdfLog;
+
+    protected ?GpdfConfig $gpdfConfig = null;
+
+    public function __construct(?GpdfConfig $gpdfConfig = null)
+    {
+        $this->gpdfConfig = $gpdfConfig;
+    }
 
     /**
      * Store a file in the local file system.
@@ -65,7 +74,7 @@ class LocalFileService
      */
     protected function ensurePathExists(string $directory): mixed
     {
-        if (!is_dir($directory) && !mkdir($directory, 0777, true) && !is_dir($directory)) {
+        if (!is_dir($directory) && !mkdir($directory, 0755, true) && !is_dir($directory)) {
             throw new Exception("Directory `$directory` was not found and could not be created.");
         }
 
@@ -102,7 +111,7 @@ class LocalFileService
             throw new Exception('File not found: ' . $fullFilePath, 404);
         }
 
-        $baseUrl = rtrim(Helpers::getBaseAppUrl(),'/');
+        $baseUrl = rtrim(Helpers::getBaseAppUrl($this->gpdfConfig?->get(GpdfSettingKeys::BASE_URL)), '/');
         $cleanPath = $this->removePublicPrefix($generatedFile['path']);
         return $baseUrl . '/' . trim($cleanPath, '/') . '/' . $generatedFile['name'];
     }

@@ -6,6 +6,7 @@ use ArPHP\I18N\Arabic;
 use Omaralalwi\Gpdf\Builders\PdfBuilder;
 use Omaralalwi\Gpdf\Factories\DompdfFactory;
 use Omaralalwi\Gpdf\Services\LocalFileService;
+use Omaralalwi\Gpdf\Utilities\Helpers;
 use Omaralalwi\Gpdf\Gpdf;
 use Omaralalwi\Gpdf\GpdfConfig;
 use PHPUnit\Framework\TestCase;
@@ -396,6 +397,91 @@ class GpdfTest extends TestCase
 
         $this->expectException(\InvalidArgumentException::class);
         $gpdf->generateWithStore('<p>test</p>', 'downloads', '../../victim');
+    }
+
+    public function testBaseUrlPrefersConfiguredValueOverHostHeader(): void
+    {
+        $this->withServer(['HTTP_HOST' => 'attacker.example', 'HTTPS' => 'on'], function () {
+            $this->assertSame('https://codava.example/', Helpers::getBaseAppUrl('https://codava.example'));
+            $this->assertSame('https://codava.example/app/', Helpers::getBaseAppUrl(' https://codava.example/app/ '));
+            $this->assertSame('https://attacker.example/', Helpers::getBaseAppUrl(null));
+            $this->assertSame('https://attacker.example/', Helpers::getBaseAppUrl(''));
+        });
+    }
+
+    public function testBaseUrlFallbackValidatesHostHeader(): void
+    {
+        foreach (['codava.example', 'codava.example:8080', '127.0.0.1:8000', '[::1]:8080', 'localhost'] as $host) {
+            $this->withServer(['HTTP_HOST' => $host], function () use ($host) {
+                $this->assertSame('http://' . $host . '/', Helpers::getBaseAppUrl());
+            });
+        }
+
+        $this->withServer([], function () {
+            $this->assertSame('http://localhost/', Helpers::getBaseAppUrl());
+        });
+
+        foreach (['evil.example/path', 'user@evil.example', 'evil.example#x', 'evil example', "evil.example\n", 'evil.example:port', '-evil.example'] as $host) {
+            $this->withServer(['HTTP_HOST' => $host], function () use ($host) {
+                try {
+                    Helpers::getBaseAppUrl();
+                    $this->fail('Expected InvalidArgumentException for host: ' . json_encode($host));
+                } catch (\InvalidArgumentException $e) {
+                    $this->addToAssertionCount(1);
+                }
+            });
+        }
+    }
+
+    public function testLocalFileUrlUsesConfiguredBaseUrl(): void
+    {
+        $baseDir = $this->makeTempDir();
+        $config = new GpdfConfig([GpdfSettingKeys::BASE_URL => 'https://codava.example']);
+        $service = new class($config, $baseDir) extends LocalFileService {
+            private string $root;
+            public function __construct(GpdfConfig $config, string $root)
+            {
+                parent::__construct($config);
+                $this->root = $root;
+            }
+            public function getRootPath()
+            {
+                return $this->root;
+            }
+        };
+
+        try {
+            $stored = $service->store('%PDF-1.4 ok', '/public/downloads/pdfs/', 'invoice.pdf');
+            $this->withServer(['HTTP_HOST' => 'attacker.example'], function () use ($service, $stored) {
+                $this->assertSame('https://codava.example/downloads/pdfs/invoice.pdf', $service->getFileUrl($stored));
+            });
+        } finally {
+            $this->removeDir($baseDir);
+        }
+    }
+
+    public function testStorageFactoryPassesConfigToLocalService(): void
+    {
+        $config = new GpdfConfig([GpdfSettingKeys::BASE_URL => 'https://codava.example']);
+        $service = (new Gpdf($config))->getStorageService($config);
+
+        $property = new \ReflectionProperty(LocalFileService::class, 'gpdfConfig');
+        $property->setAccessible(true);
+
+        $this->assertSame($config, $property->getValue($service));
+    }
+
+    private function withServer(array $server, callable $callback): void
+    {
+        $original = $_SERVER;
+        unset($_SERVER['HTTP_HOST'], $_SERVER['HTTPS']);
+        $_SERVER = array_merge($_SERVER, $server);
+
+        try {
+            $callback();
+        } finally {
+            $_SERVER = $original;
+        }
     }
 
     private function localServiceRootedAt(string $root): LocalFileService

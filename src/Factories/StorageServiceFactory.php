@@ -16,7 +16,7 @@ class StorageServiceFactory
                 return new S3Service(new S3Client($gpdfConfig));
             case GpdfStorageDrivers::LOCAL:
             default:
-                return new LocalFileService();
+                return new LocalFileService($gpdfConfig);
         }
     }
 }

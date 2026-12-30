@@ -156,7 +156,7 @@ public function generateAndStore()
 {
     $html = view('pdf.example-2')->render();
     $gpdf = app(Gpdf::class);
-    $storePath = storage_path('app/downloads/users/');
+    $storePath = 'public/downloads/users/'; // relative to the application root
     $gpdf->generateWithStore($html, $storePath, 'test-stored-pdf-file', true, false); // ssl verify should be true in production .
     return $file['ObjectURL']; // return file url as string , to store in db or do any action
 }

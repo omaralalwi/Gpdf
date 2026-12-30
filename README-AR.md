@@ -149,7 +149,7 @@ public function generateAndStore()
 {
     $html = view('pdf.example-2')->render();
     $gpdf = app(Gpdf::class);
-    $storePath = storage_path('app/downloads/users/');
+    $storePath = 'public/downloads/users/'; // relative to the application root
     $gpdf->generateWithStore($html, $storePath, 'test-stored-pdf-file', true, false); // يجب تفعيل sslVerify في بيئة الإنتاج.
     return $file['ObjectURL']; // يعيد عنوان URL للملف كسلسلة نصية لتخزينه أو استخدامه.
 }

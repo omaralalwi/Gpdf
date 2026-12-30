@@ -18,6 +18,7 @@ class GpdfDefaultSettings
     const ARTIFACT_PATH_VALIDATION = true;
     const LOG_OUTPUT_FILE = null;
     const STORAGE_PATH = '/public/downloads/pdfs/';
+    const BASE_URL = null;
     const DEFAULT_MEDIA_TYPE = 'screen';
     const DEFAULT_PAPER_SIZE = 'letter';
     const DEFAULT_PAPER_ORIENTATION = 'portrait';

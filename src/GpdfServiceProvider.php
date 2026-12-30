@@ -5,6 +5,7 @@ namespace Omaralalwi\Gpdf;
 use Illuminate\Support\ServiceProvider;
 use Omaralalwi\Gpdf\Gpdf;
 use Omaralalwi\Gpdf\GpdfConfig;
+use Omaralalwi\Gpdf\Enums\GpdfSettingKeys;
 use Omaralalwi\Gpdf\Facade\Gpdf as GpdfFacade;
 
 class GpdfServiceProvider extends ServiceProvider
@@ -24,6 +25,11 @@ class GpdfServiceProvider extends ServiceProvider
 
         $this->app->singleton(Gpdf::class, function ($app) {
             $config = $app['config']['gpdf'];
+
+            if (empty($config[GpdfSettingKeys::BASE_URL])) {
+                $config[GpdfSettingKeys::BASE_URL] = $app['config']['app.url'] ?? null;
+            }
+
             $gpdfConfig = new GpdfConfig($config);
             return new Gpdf($gpdfConfig);
         });
